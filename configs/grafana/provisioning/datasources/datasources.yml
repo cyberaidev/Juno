@@ -1,0 +1,30 @@
+# Grafana datasource provisioning for Juno.
+# UIDs are pinned so the dashboard JSON can reference them stably.
+
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: juno-prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    jsonData:
+      httpMethod: POST
+      timeInterval: 15s
+    editable: true
+
+  - name: Tempo
+    uid: juno-tempo
+    type: tempo
+    access: proxy
+    url: http://tempo:3200
+    jsonData:
+      tracesToMetrics:
+        datasourceUid: juno-prometheus
+      serviceMap:
+        datasourceUid: juno-prometheus
+      nodeGraph:
+        enabled: true
+    editable: true

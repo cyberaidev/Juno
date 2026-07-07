@@ -1,0 +1,200 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": { "type": "grafana", "uid": "-- Grafana --" },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "liveNow": false,
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "tags": ["juno", "agents", "observability"],
+  "templating": {
+    "list": [
+      {
+        "current": { "selected": false, "text": "All", "value": "$__all" },
+        "datasource": { "type": "prometheus", "uid": "juno-prometheus" },
+        "definition": "label_values(juno_agent_runs_total, agent_id)",
+        "hide": 0,
+        "includeAll": true,
+        "label": "agent_id",
+        "multi": true,
+        "name": "agent_id",
+        "options": [],
+        "query": { "query": "label_values(juno_agent_runs_total, agent_id)", "refId": "StandardVariableQuery" },
+        "refresh": 2,
+        "regex": "",
+        "sort": 1,
+        "type": "query"
+      }
+    ]
+  },
+  "time": { "from": "now-30m", "to": "now" },
+  "timepicker": {},
+  "timezone": "",
+  "title": "Juno Agent Observability",
+  "uid": "juno-agent-observability",
+  "version": 1,
+  "weekStart": "",
+  "panels": [
+    {
+      "title": "Agent Runs (total)",
+      "type": "stat",
+      "datasource": { "type": "prometheus", "uid": "juno-prometheus" },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "id": 1,
+      "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "blue", "value": null }] } }, "overrides": [] },
+      "options": { "colorMode": "value", "graphMode": "area", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } },
+      "targets": [
+        { "datasource": { "type": "prometheus", "uid": "juno-prometheus" }, "expr": "sum(juno_agent_runs_total{agent_id=~\"$agent_id\"})", "legendFormat": "runs", "refId": "A" }
+      ]
+    },
+    {
+      "title": "Agent Steps (total)",
+      "type": "stat",
+      "datasource": { "type": "prometheus", "uid": "juno-prometheus" },
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "id": 2,
+      "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }] } }, "overrides": [] },
+      "options": { "colorMode": "value", "graphMode": "area", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } },
+      "targets": [
+        { "datasource": { "type": "prometheus", "uid": "juno-prometheus" }, "expr": "sum(juno_agent_steps_total{agent_id=~\"$agent_id\"})", "legendFormat": "steps", "refId": "A" }
+      ]
+    },
+    {
+      "title": "Approval Rate",
+      "type": "stat",
+      "datasource": { "type": "prometheus", "uid": "juno-prometheus" },
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "id": 3,
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1, "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "yellow", "value": 0.5 }, { "color": "green", "value": 0.8 }] } }, "overrides": [] },
+      "options": { "colorMode": "value", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } },
+      "targets": [
+        { "datasource": { "type": "prometheus", "uid": "juno-prometheus" }, "expr": "sum(juno_approvals_total{agent_id=~\"$agent_id\", decision=\"approved\"}) / sum(juno_approvals_total{agent_id=~\"$agent_id\"})", "legendFormat": "approval rate", "refId": "A" }
+      ]
+    },
+    {
+      "title": "Tool Failure Rate (5m)",
+      "type": "stat",
+      "datasource": { "type": "prometheus", "uid": "juno-prometheus" },
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "id": 4,
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1, "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 0.1 }, { "color": "red", "value": 0.3 }] } }, "overrides": [] },
+      "options": { "colorMode": "value", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } },
+      "targets": [
+        { "datasource": { "type": "prometheus", "uid": "juno-prometheus" }, "expr": "sum(rate(juno_tool_failures_total{agent_id=~\"$agent_id\"}[5m])) / clamp_min(sum(rate(juno_tool_calls_total{agent_id=~\"$agent_id\"}[5m])), 0.0001)", "legendFormat": "failure rate", "refId": "A" }
+      ]
+    },
+    {
+      "title": "Step Latency p50 / p95 (by span)",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "juno-prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "id": 5,
+      "fieldConfig": { "defaults": { "unit": "s", "custom": { "drawStyle": "line", "lineWidth": 1, "fillOpacity": 10 } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "table", "placement": "bottom", "calcs": ["lastNotNull"] }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        { "datasource": { "type": "prometheus", "uid": "juno-prometheus" }, "expr": "histogram_quantile(0.50, sum(rate(juno_step_latency_seconds_bucket{agent_id=~\"$agent_id\"}[5m])) by (le, span_name))", "legendFormat": "p50 {{span_name}}", "refId": "A" },
+        { "datasource": { "type": "prometheus", "uid": "juno-prometheus" }, "expr": "histogram_quantile(0.95, sum(rate(juno_step_latency_seconds_bucket{agent_id=~\"$agent_id\"}[5m])) by (le, span_name))", "legendFormat": "p95 {{span_name}}", "refId": "B" }
+      ]
+    },
+    {
+      "title": "LLM Latency p95",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "juno-prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "id": 6,
+      "fieldConfig": { "defaults": { "unit": "s", "custom": { "drawStyle": "line", "lineWidth": 1, "fillOpacity": 10 } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        { "datasource": { "type": "prometheus", "uid": "juno-prometheus" }, "expr": "histogram_quantile(0.95, sum(rate(juno_llm_latency_seconds_bucket{agent_id=~\"$agent_id\"}[5m])) by (le, agent_id))", "legendFormat": "p95 {{agent_id}}", "refId": "A" }
+      ]
+    },
+    {
+      "title": "Token Usage Rate (prompt vs completion)",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "juno-prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 },
+      "id": 7,
+      "fieldConfig": { "defaults": { "unit": "short", "custom": { "drawStyle": "line", "lineWidth": 1, "fillOpacity": 15, "stacking": { "mode": "normal" } } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        { "datasource": { "type": "prometheus", "uid": "juno-prometheus" }, "expr": "sum(rate(juno_llm_tokens_total{agent_id=~\"$agent_id\"}[5m])) by (token_type)", "legendFormat": "{{token_type}}", "refId": "A" }
+      ]
+    },
+    {
+      "title": "Tool Calls / Retries / Failures Rate",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "juno-prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 },
+      "id": 8,
+      "fieldConfig": { "defaults": { "unit": "ops", "custom": { "drawStyle": "line", "lineWidth": 1, "fillOpacity": 10 } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "table", "placement": "bottom", "calcs": ["lastNotNull", "max"] }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        { "datasource": { "type": "prometheus", "uid": "juno-prometheus" }, "expr": "sum(rate(juno_tool_calls_total{agent_id=~\"$agent_id\"}[5m])) by (tool_name)", "legendFormat": "calls {{tool_name}}", "refId": "A" },
+        { "datasource": { "type": "prometheus", "uid": "juno-prometheus" }, "expr": "sum(rate(juno_tool_retries_total{agent_id=~\"$agent_id\"}[5m])) by (tool_name)", "legendFormat": "retries {{tool_name}}", "refId": "B" },
+        { "datasource": { "type": "prometheus", "uid": "juno-prometheus" }, "expr": "sum(rate(juno_tool_failures_total{agent_id=~\"$agent_id\"}[5m])) by (tool_name)", "legendFormat": "failures {{tool_name}}", "refId": "C" }
+      ]
+    },
+    {
+      "title": "Prompt Size (chars) p95",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "juno-prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 20 },
+      "id": 9,
+      "fieldConfig": { "defaults": { "unit": "short", "custom": { "drawStyle": "line", "lineWidth": 1, "fillOpacity": 10 } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        { "datasource": { "type": "prometheus", "uid": "juno-prometheus" }, "expr": "histogram_quantile(0.95, sum(rate(juno_prompt_size_chars_bucket{agent_id=~\"$agent_id\"}[5m])) by (le, agent_id))", "legendFormat": "p95 {{agent_id}}", "refId": "A" }
+      ]
+    },
+    {
+      "title": "Security Flags by Type & Severity",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "juno-prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 20 },
+      "id": 10,
+      "fieldConfig": { "defaults": { "unit": "short", "custom": { "drawStyle": "bars", "lineWidth": 1, "fillOpacity": 60, "stacking": { "mode": "normal" } } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "table", "placement": "bottom", "calcs": ["sum"] }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        { "datasource": { "type": "prometheus", "uid": "juno-prometheus" }, "expr": "sum(increase(juno_security_flags_total{agent_id=~\"$agent_id\"}[5m])) by (flag_type, severity)", "legendFormat": "{{flag_type}} / {{severity}}", "refId": "A" }
+      ]
+    },
+    {
+      "title": "Retrieval Docs Rate",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "juno-prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 28 },
+      "id": 11,
+      "fieldConfig": { "defaults": { "unit": "short", "custom": { "drawStyle": "line", "lineWidth": 1, "fillOpacity": 10 } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        { "datasource": { "type": "prometheus", "uid": "juno-prometheus" }, "expr": "sum(rate(juno_retrieval_docs_total{agent_id=~\"$agent_id\"}[5m])) by (agent_id)", "legendFormat": "{{agent_id}}", "refId": "A" }
+      ]
+    },
+    {
+      "title": "Approvals by Decision Rate",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "juno-prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 28 },
+      "id": 12,
+      "fieldConfig": { "defaults": { "unit": "ops", "custom": { "drawStyle": "line", "lineWidth": 1, "fillOpacity": 10 } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        { "datasource": { "type": "prometheus", "uid": "juno-prometheus" }, "expr": "sum(rate(juno_approvals_total{agent_id=~\"$agent_id\"}[5m])) by (decision)", "legendFormat": "{{decision}}", "refId": "A" }
+      ]
+    }
+  ]
+}

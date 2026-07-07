@@ -1,0 +1,98 @@
+# Juno OTel Collector — the fan-out hub.
+#
+# Receives OTLP from both sample agents (gRPC 4317, HTTP 4318) and routes:
+#   traces  -> Tempo, Phoenix, Langfuse, debug
+#   metrics -> Prometheus scrape endpoint (:8889)
+#
+# The `resource` processor upserts service.namespace and deployment.environment
+# from env so every trace/metric carries consistent resource attrs even if an
+# agent forgets to set them. The `attributes/security` processor is an explicit
+# passthrough documenting that the taxonomy correlation attrs are preserved.
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 80
+    spike_limit_percentage: 25
+
+  batch:
+    send_batch_size: 1024
+    timeout: 5s
+
+  resource:
+    attributes:
+      - key: service.namespace
+        value: ${env:JUNO_SERVICE_NAMESPACE}
+        action: upsert
+      - key: deployment.environment
+        value: ${env:JUNO_DEPLOYMENT_ENVIRONMENT}
+        action: upsert
+
+  # Stamp a marker attribute proving spans traversed the Juno correlation
+  # pipeline, and normalize identity: if an emitter ever omits juno.identity.user
+  # we insert a sentinel so downstream queries never see a missing key. This is a
+  # REAL transform (insert-if-absent + constant upsert), not a self-referential
+  # no-op. The correlation keys the agents set (juno.session.id / juno.agent.id /
+  # juno.identity.user) are retained untouched as they flow to the trace backends.
+  attributes/security:
+    actions:
+      - key: juno.pipeline.correlated
+        action: upsert
+        value: "true"
+      - key: juno.identity.user
+        action: insert
+        value: "unknown"
+
+exporters:
+  otlp/tempo:
+    endpoint: tempo:4317
+    tls:
+      insecure: true
+
+  otlp/phoenix:
+    endpoint: phoenix:4317
+    tls:
+      insecure: true
+
+  otlphttp/langfuse:
+    endpoint: http://langfuse:3000/api/public/otel
+    headers:
+      Authorization: "Basic ${env:LANGFUSE_OTEL_BASIC_AUTH}"
+
+  prometheus:
+    endpoint: 0.0.0.0:8889
+    resource_to_telemetry_conversion:
+      enabled: true
+    enable_open_metrics: true
+
+  debug:
+    verbosity: basic
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+  zpages:
+    endpoint: 0.0.0.0:55679
+
+service:
+  extensions: [health_check, zpages]
+  telemetry:
+    metrics:
+      address: 0.0.0.0:8888
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, resource, attributes/security, batch]
+      exporters: [otlp/tempo, otlp/phoenix, otlphttp/langfuse, debug]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, resource, batch]
+      exporters: [prometheus]

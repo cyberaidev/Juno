@@ -1,0 +1,33 @@
+%% Juno — agent observability data flow.
+%% Render with the Mermaid CLI:  mmdc -i docs/architecture.mmd -o docs/architecture.svg
+%% or paste into https://mermaid.live
+flowchart LR
+  subgraph agents["Sample agents (OpenTelemetry SDK)"]
+    py["Python agent<br/>service.name=juno-agent-python<br/>agent_id=agent-py-01"]
+    ts["TypeScript agent<br/>service.name=juno-agent-typescript<br/>agent_id=agent-ts-01"]
+  end
+
+  col["OTel Collector<br/>OTLP gRPC :4317 · OTLP HTTP :4318<br/>Prometheus exporter :8889<br/>processors: memory_limiter, resource,<br/>attributes/security, batch"]
+
+  subgraph traces["Trace backends"]
+    tempo["Grafana Tempo<br/>:3200"]
+    phoenix["Arize Phoenix<br/>:6006"]
+    langfuse["Langfuse :3001<br/>(Postgres :internal)"]
+  end
+
+  prom["Prometheus<br/>:9090<br/>scrapes otel-collector:8889"]
+  graf["Grafana :3000<br/>dashboard: Juno Agent Observability"]
+
+  py -- "OTLP gRPC (spans + metrics)" --> col
+  ts -- "OTLP gRPC (spans + metrics)" --> col
+
+  col -- traces --> tempo
+  col -- traces --> phoenix
+  col -- "traces (OTLP/HTTP)" --> langfuse
+  col -- "metrics on :8889" --> prom
+
+  tempo -- "TraceQL (Explore)" --> graf
+  prom -- PromQL --> graf
+
+  %% Every span/metric carries the correlation triple:
+  %% juno.session.id, juno.agent.id, juno.identity.user

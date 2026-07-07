@@ -1,0 +1,201 @@
+# Juno — full-stack agent observability quick-start.
+#
+# Single command: `docker compose up -d`
+#
+# The OTel Collector is the fan-out hub. Both sample agents (run on the host)
+# export OTLP/gRPC to localhost:4317, which is published from the collector.
+# The collector then routes:
+#   traces  -> Tempo (otlp), Phoenix (otlp), Langfuse (otlphttp)
+#   metrics -> Prometheus scrape endpoint (:8889)
+#
+# All service hostnames used inside the compose network are the service names
+# declared below (otel-collector, tempo, prometheus, grafana, phoenix,
+# langfuse, langfuse-db).
+
+name: juno
+
+networks:
+  juno-net:
+    driver: bridge
+
+volumes:
+  tempo-data:
+  prometheus-data:
+  grafana-data:
+  langfuse-pg-data:
+  phoenix-data:
+
+services:
+  # ---------------------------------------------------------------------------
+  # OTel Collector — the fan-out hub. Contrib image needed for the prometheus
+  # exporter + otlphttp-to-Langfuse.
+  # ---------------------------------------------------------------------------
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.103.1
+    container_name: juno-otel-collector
+    command: ["--config=/etc/otel-collector/config.yaml"]
+    volumes:
+      - ./configs/otel-collector/config.yaml:/etc/otel-collector/config.yaml:ro
+    environment:
+      # Used by the resource processor + the langfuse otlphttp exporter.
+      JUNO_DEPLOYMENT_ENVIRONMENT: ${JUNO_DEPLOYMENT_ENVIRONMENT:-demo}
+      JUNO_SERVICE_NAMESPACE: ${JUNO_SERVICE_NAMESPACE:-juno}
+      LANGFUSE_OTEL_BASIC_AUTH: ${LANGFUSE_OTEL_BASIC_AUTH:-}
+    ports:
+      - "4317:4317"     # OTLP gRPC (agents -> collector)
+      - "4318:4318"     # OTLP HTTP (agents -> collector)
+      - "8889:8889"     # Prometheus scrape endpoint (collector -> prometheus)
+    expose:
+      - "8888"          # collector self-metrics (internal)
+      - "13133"         # health_check (internal)
+      - "55679"         # zpages (internal)
+    networks:
+      - juno-net
+    depends_on:
+      tempo:
+        condition: service_started
+      phoenix:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://localhost:13133/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Tempo — trace storage/query. Receives OTLP from the collector on the
+  # internal network only (tempo:4317). Query API published on 3200.
+  # ---------------------------------------------------------------------------
+  tempo:
+    image: grafana/tempo:2.5.0
+    container_name: juno-tempo
+    command: ["-config.file=/etc/tempo/tempo.yaml"]
+    volumes:
+      - ./configs/tempo/tempo.yaml:/etc/tempo/tempo.yaml:ro
+      - tempo-data:/var/tempo
+    ports:
+      - "3200:3200"     # Tempo HTTP query API
+    expose:
+      - "4317"          # OTLP gRPC receiver (internal only)
+    networks:
+      - juno-net
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Prometheus — scrapes the collector's prometheus exporter (:8889).
+  # ---------------------------------------------------------------------------
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    container_name: juno-prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+    volumes:
+      - ./configs/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "${PROMETHEUS_PORT:-9090}:9090"
+    networks:
+      - juno-net
+    depends_on:
+      - otel-collector
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Grafana — provisioned datasources (Prometheus + Tempo) and the Juno
+  # dashboard. Anonymous admin is enabled for the demo only.
+  # ---------------------------------------------------------------------------
+  grafana:
+    image: grafana/grafana:11.1.0
+    container_name: juno-grafana
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: "Admin"
+      GF_SECURITY_ALLOW_EMBEDDING: "true"
+      GF_USERS_DEFAULT_THEME: "dark"
+    volumes:
+      - ./configs/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./configs/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"
+    networks:
+      - juno-net
+    depends_on:
+      - prometheus
+      - tempo
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Arize Phoenix — LLM tracing / eval. Collector forwards OTLP to phoenix:4317
+  # over the internal network. UI on 6006.
+  # ---------------------------------------------------------------------------
+  phoenix:
+    image: arizephoenix/phoenix:version-4.9.0
+    container_name: juno-phoenix
+    environment:
+      PHOENIX_PORT: "6006"
+    volumes:
+      - phoenix-data:/mnt/data
+    ports:
+      - "6006:6006"     # Phoenix UI
+    expose:
+      - "4317"          # Phoenix OTLP collector receiver (internal only)
+    networks:
+      - juno-net
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Langfuse Postgres — internal only.
+  # ---------------------------------------------------------------------------
+  langfuse-db:
+    image: postgres:16-alpine
+    container_name: juno-langfuse-db
+    environment:
+      POSTGRES_USER: langfuse
+      POSTGRES_PASSWORD: langfuse
+      POSTGRES_DB: langfuse
+    volumes:
+      - langfuse-pg-data:/var/lib/postgresql/data
+    expose:
+      - "5432"
+    networks:
+      - juno-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U langfuse -d langfuse"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Langfuse — LLM tracing UI. Collector posts OTLP/HTTP to
+  # http://langfuse:3000/api/public/otel. UI published on 3001 (host) to avoid
+  # clashing with Grafana on 3000.
+  # ---------------------------------------------------------------------------
+  langfuse:
+    # Pinned to a fully-qualified v2 tag: this line runs as a SINGLE container on
+    # Postgres alone (no ClickHouse/Redis/MinIO required), which keeps the demo
+    # quick-start lightweight. If you upgrade to the v3 line you MUST add those
+    # services — do not use a floating tag here.
+    image: langfuse/langfuse:2.93.0
+    container_name: juno-langfuse
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://langfuse:langfuse@langfuse-db:5432/langfuse
+      NEXTAUTH_URL: http://localhost:3001
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:-changeme-langfuse-nextauth}
+      SALT: ${LANGFUSE_SALT:-changeme-langfuse-salt}
+      # Required by Langfuse v2.93.0 to boot. Generate with: openssl rand -hex 32
+      ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:-0000000000000000000000000000000000000000000000000000000000000000}
+      TELEMETRY_ENABLED: "false"
+    ports:
+      - "3001:3000"     # Langfuse UI (host 3001 -> container 3000)
+    networks:
+      - juno-net
+    depends_on:
+      langfuse-db:
+        condition: service_healthy
+    restart: unless-stopped

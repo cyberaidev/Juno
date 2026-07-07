@@ -1,0 +1,26 @@
+# Prometheus — scrapes the Juno OTel Collector's prometheus exporter.
+# The collector exposes metrics on otel-collector:8889 (compose network).
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    monitor: juno
+
+scrape_configs:
+  - job_name: juno-otel-collector
+    honor_labels: true
+    static_configs:
+      - targets: ["otel-collector:8889"]
+        labels:
+          service: juno-otel-collector
+
+  - job_name: juno-collector-self
+    static_configs:
+      - targets: ["otel-collector:8888"]
+        labels:
+          service: juno-otel-collector-internal
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]

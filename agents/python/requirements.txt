@@ -1,0 +1,8 @@
+# Runtime dependencies for the Juno Python sample agent.
+# Mirrors the dependencies pinned in pyproject.toml for pip users.
+opentelemetry-api>=1.25.0
+opentelemetry-sdk>=1.25.0
+opentelemetry-exporter-otlp-proto-grpc>=1.25.0
+
+# Dev / test
+pytest>=7.4
