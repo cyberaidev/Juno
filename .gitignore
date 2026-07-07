@@ -31,3 +31,6 @@ pnpm-debug.log*
 
 # --- Docker / data ---
 *.log
+
+# Local publish helper (not part of the reference repo)
+/publish.sh
